@@ -2,6 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
+from hs.serializers import HSChapterSerializer
 from hs.services.chapter_service import HSChapterService
 
 
@@ -11,7 +12,9 @@ class HSChapterView(APIView):
 
     def get(self, request, chapter_num):
 
-        schedule_type = request.query_params.get("schedule_type", "import")
+        serializer = HSChapterSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        schedule_type = serializer.validated_data["schedule_type"]
 
         service = HSChapterService()
 

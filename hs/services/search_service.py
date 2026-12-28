@@ -1,81 +1,48 @@
 from hs.models import ItcHsMaster
 from api.services.vector_service import VectorService
-from api.services.llm_service import LLMService
+from api.services.llm_service import LLMService, LLMUnavailable
+from hs.services.predict_repository import HSPredictRepository
+from hs.services.prompt_service import SUMMARY_SYSTEM
 
 
 class HSSearchService:
 
     def __init__(self):
         self.vector_service = VectorService()
+        self.repo = HSPredictRepository()
         self.llm = LLMService()
 
-    def like_search(self, query, schedule_type):
-        return list(
-            ItcHsMaster.objects.filter(
-                description__icontains=query, schedule_type=schedule_type
-            )[:20]
+    def search(self, query, schedule_type):
+
+        records = ItcHsMaster.objects.filter(schedule_type=schedule_type)
+        # Half the list at most, so keyword matches cannot crowd out the closest meanings.
+        keyword_ids = list(
+            records.filter(description__icontains=query)
+            .order_by("hs_code")
+            .values_list("id", flat=True)[:10]
+        )
+        similar = self.repo.hybrid_search(
+            query=query,
+            embedding=self.vector_service.embed(query),
+            schedule_type=schedule_type,
+            limit=20,
         )
 
-    def embedding_search(self, query, schedule_type):
+        ids = list(dict.fromkeys(keyword_ids + [row["id"] for row in similar]))[:20]
+        by_id = ItcHsMaster.objects.in_bulk(ids)
+        results = [by_id[i] for i in ids if i in by_id]
 
-        # Embed query
-        embedding = self.vector_service.embed(query)
-
-        # Raw SQL for similarity ranking on HS master
-        from django.db import connection
-
-        with connection.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, hs_code, description, policy,
-                       embedding <=> %s::vector AS distance
-                FROM itc_hs_master
-                WHERE schedule_type = %s
-                ORDER BY embedding <=> %s::vector
-                LIMIT 20
-                """,
-                (embedding, schedule_type, embedding),
-            )
-            rows = cur.fetchall()
-
-        return rows
-
-    def merge_results(self, like_results, embed_rows):
-
-        results = {}
-
-        # Add LIKE results
-        for r in like_results:
-            results[r.hs_code] = r
-
-        # Add embedding results
-        for row in embed_rows:
-            hs_code = row[1]
-            if hs_code not in results:
-                results[hs_code] = ItcHsMaster.objects.get(id=row[0])
-
-        return list(results.values())[:20]
+        return results, self.summarize(query, results)
 
     def summarize(self, query, records):
-
-        context = "\n".join([f"{r.hs_code} - {r.description}" for r in records[:10]])
-
-        summary_prompt = f"""
-Summarize the main classification trend for query:
-{query}
-"""
-
-        return self.llm.get_reasoning(query=summary_prompt, context=context)
-
-    def search(self, query, schedule_type, summarize=False):
-
-        like_results = self.like_search(query, schedule_type)
-        embed_rows = self.embedding_search(query, schedule_type)
-
-        merged = self.merge_results(like_results, embed_rows)
-
-        summary = None
-        if summarize:
-            summary = self.summarize(query, merged)
-
-        return merged, summary
+        if not records:
+            return None
+        try:
+            return self.llm.get_reasoning(
+                query=f"Summarize the main classification options for: {query}",
+                context="\n".join(f"{r.hs_code} - {r.description}" for r in records[:10]),
+                system=SUMMARY_SYSTEM,
+            )
+        except LLMUnavailable:
+            # The codes are still useful without the summary.
+            return None

@@ -1,6 +1,6 @@
-# Nirnaya Vidhi AI – Backend
+# Nirnayo – Backend
 
-Django + DRF backend for Nirnaya Vidhi AI.
+Django + DRF backend for Nirnayo.
 
 This backend provides:
 - Clerk-based JWT authentication
@@ -14,7 +14,7 @@ This backend provides:
 
 ## Architecture Overview
 
-Frontend (Next.js + Clerk)
+Frontend (React + Vite + Clerk)
         ↓
 Clerk issues JWT
         ↓
@@ -31,7 +31,7 @@ Django only verifies Clerk-issued JWT tokens.
 
 ## Project Structure
 ```txt
-nirnaya-vidhi-ai/
+nirnaya-vidhiai-backend/
 │
 ├── api/                         # Main Django app (business logic layer)
 │   │
@@ -96,7 +96,7 @@ Django:
 ### 1. Clone Repository
 
 git clone https://github.com/urwithajit9/nirnaya-vidhiai-backend.git
-cd nirnaya-vidhi-ai
+cd nirnaya-vidhiai-backend
 
 ### 2. Create Virtual Environment
 
@@ -109,21 +109,22 @@ pip install -r requirements.txt
 
 ### 4. Create .env File
 
-Create a `.env` file in project root:
+Copy `.env.example` to `.env` and fill in the values.
 
-DEBUG=True
-SECRET_KEY=your-secret-key
+The app needs PostgreSQL with pgvector; SQLite does not work. For a local database, follow
+"Local database" in the `vidhi-ai-nirnaya` README, then use:
 
-CLERK_ISSUER=https://your-domain.clerk.accounts.dev
-CLERK_AUDIENCE=your-audience-if-used
+DATABASE_URL=postgresql://nirnaya:nirnaya@127.0.0.1:5433/nirnaya
+DATABASE_SSL_REQUIRE=False
 
-DATABASE_URL=sqlite:///db.sqlite3
+In production, leave DEBUG unset and set `ALLOWED_HOSTS=api.nirnayo.in` and
+`CORS_ALLOWED_ORIGINS=https://nirnayo.in`. Without them, only localhost is accepted.
 
-If not validating audience, remove CLERK_AUDIENCE.
+No migrations are needed: the API uses tables created by `vidhi-ai-nirnaya/database/schema.sql`.
 
-### 5. Run Migrations
+### 5. Run the Tests
 
-python manage.py migrate
+python manage.py test api hs
 
 ### 6. Run Server
 
@@ -150,8 +151,12 @@ curl http://127.0.0.1:8000/api/v1/system/status
 
 Require Clerk JWT:
 
-curl http://127.0.0.1:8000/api/v1/rag/query \
-  -H "Authorization: Bearer YOUR_CLERK_TOKEN"
+curl http://127.0.0.1:8000/api/v1/ask \
+  -H "Authorization: Bearer YOUR_CLERK_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "What is an Advance Authorisation?"}'
+
+Other endpoints: `/api/v1/hs/predict/`, `/hs/analyze/`, `/hs/ask/`, `/hs/search/` and `/hs/chapter/<n>/`.
 
 ---
 
@@ -174,7 +179,7 @@ Business logic lives in services.
 
 ## Recommended Production Stack
 
-- Gunicorn + Uvicorn workers
+- Gunicorn, started with `--timeout 180` because the LLM can take over a minute to wake up
 - PostgreSQL
 - Redis (optional caching)
 - Nginx

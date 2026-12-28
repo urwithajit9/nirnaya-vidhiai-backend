@@ -1,77 +1,56 @@
-import re
 from hs.models import ItcHsMaster
 from api.services.vector_service import VectorService
-from api.services.llm_service import LLMService
-from hs.services.prompt_service import build_qa_prompt
+from api.services.llm_service import MAX_CONTEXT_CHARS, LLMService, format_sources
+from hs.services.codes import extract_hs_codes
+from hs.services.prompt_service import QA_SYSTEM
+from hs.services.rag_service import format_record
 
 
 class HSAskService:
-
-    HS_CODE_REGEX = r"\b\d{4,10}\b"
 
     def __init__(self):
         self.vector = VectorService()
         self.llm = LLMService()
 
-    def extract_codes(self, text):
-        return re.findall(self.HS_CODE_REGEX, text)
-
     def get_structured_context(self, codes, schedule_type):
-
+        # Include the parent heading and subheading of each code.
+        wanted = {code[:length] for code in codes for length in (4, 6, 8)}
         records = ItcHsMaster.objects.filter(
-            hs_code__in=codes, schedule_type=schedule_type
-        )
+            hs_code__in=wanted, schedule_type=schedule_type
+        ).order_by("-hs_level", "hs_code")
 
-        context = ""
-
-        for r in records:
-            context += f"""
-HS Code: {r.hs_code}
-Description: {r.description}
-Policy: {r.policy}
-Policy Conditions: {r.policy_conditions}
-Chapter: {r.chapter_num}
-"""
-
-        return context, list(records.values_list("hs_code", flat=True))
+        return "\n".join(format_record(r) for r in records)[: MAX_CONTEXT_CHARS // 2]
 
     def ask(self, question, schedule_type="import"):
 
-        codes = self.extract_codes(question)
-
-        structured_context, valid_codes = self.get_structured_context(
-            codes, schedule_type
+        structured_context = self.get_structured_context(
+            extract_hs_codes(question), schedule_type
         )
-
         vector_docs = self.vector.find_context(query=question, limit=5)
 
-        vector_context = "\n\n".join([d["content"] for d in vector_docs])
+        if not structured_context and not vector_docs:
+            return "No relevant information found in the knowledge base.", []
 
-        full_context = f"""
-STRUCTURED HS DATA:
-{structured_context}
+        header = f"HS DATA ({schedule_type}):\n{structured_context}\n\nDOCUMENTS:\n"
+        context = header + format_sources(vector_docs, MAX_CONTEXT_CHARS - len(header))
 
-REGULATORY CONTEXT:
-{vector_context}
-"""
+        answer = self.llm.get_reasoning(question, context, system=QA_SYSTEM)
 
-        answer = self.llm.get_reasoning(
-            query=build_qa_prompt(question),
-            context=full_context,
-        )
-
-        # 🔒 hallucination guard
-        if not self.validate_hs_codes(answer, valid_codes):
-            answer = "Unable to verify HS code consistency in generated response."
+        unknown = self.find_unknown_codes(answer)
+        if unknown:
+            answer = (
+                "The answer was withheld because it mentioned HS codes that are not "
+                f"in the official schedule: {', '.join(unknown)}."
+            )
 
         return answer, vector_docs
 
-    def validate_hs_codes(self, answer, valid_codes):
-
-        found = re.findall(self.HS_CODE_REGEX, answer)
-
-        for code in found:
-            if code not in valid_codes:
-                return False
-
-        return True
+    def find_unknown_codes(self, answer):
+        # Only 8-digit codes: shorter numbers are often years or amounts.
+        codes = [c for c in extract_hs_codes(answer) if len(c) == 8]
+        if not codes:
+            return []
+        known = set(
+            ItcHsMaster.objects.filter(hs_code__in=codes).values_list("hs_code", flat=True)
+        )
+        return [c for c in codes if c not in known]

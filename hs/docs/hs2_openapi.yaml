@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Nirnaya Vidhi AI – HS Intelligence API
+  title: Nirnayo – HS Intelligence API
   version: 1.0.0
   description: |
     AI-powered HS classification and trade compliance API.
@@ -12,7 +12,7 @@ info:
     All endpoints require Clerk JWT authentication.
 
 servers:
-  - url: https://api.nirnaya.ai/api/v1/hs
+  - url: https://api.nirnayo.in/api/v1/hs
     description: Production
   - url: http://localhost:8000/api/v1/hs
     description: Local Development

@@ -19,7 +19,7 @@ class HSSearchView(APIView):
         schedule_type = serializer.validated_data["schedule_type"]
 
         service = HSSearchService()
-        results, summary = service.search(query, schedule_type, summarize=True)
+        results, summary = service.search(query, schedule_type)
 
         return Response(
             {
