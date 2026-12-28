@@ -1,13 +1,14 @@
-import re
 from api.services.vector_service import VectorService
 from api.services.llm_service import LLMService
+from hs.services.codes import extract_hs_codes
 from hs.services.predict_repository import HSPredictRepository
-from hs.services.prompt_service import build_predict_prompt
+from hs.services.prompt_service import PREDICT_SYSTEM
+
+# shortcut: uncalibrated cut-off for unrelated input, tune it on a labelled product set
+MIN_VECTOR_SCORE = 0.25
 
 
 class HSPredictService:
-
-    HS_CODE_REGEX = r"\b\d{4,10}\b"
 
     def __init__(self):
         self.vector = VectorService()
@@ -16,51 +17,50 @@ class HSPredictService:
 
     def predict(self, description: str, schedule_type: str):
 
-        embedding = self.vector.embed(description)
-
-        candidates = self.repo.hybrid_search(
-            query=description,
-            embedding=embedding,
-            schedule_type=schedule_type,
-            limit=10,
-        )
+        candidates = [
+            c
+            for c in self.repo.hybrid_search(
+                query=description,
+                embedding=self.vector.embed(description),
+                schedule_type=schedule_type,
+                limit=10,
+            )
+            if c["vector_score"] >= MIN_VECTOR_SCORE
+        ]
 
         if not candidates:
-            return {"error": "No matching HS codes found."}
+            return {"predictions": [], "explanation": None}
 
-        # Weighted score
-        for c in candidates:
-            c["final_score"] = 0.7 * c["vector_score"] + 0.3 * c["fts_score"]
-
-        candidates.sort(key=lambda x: x["final_score"], reverse=True)
-
-        top_candidates = candidates[:5]
-
-        # LLM reasoning (restricted)
         explanation = self.llm.get_reasoning(
-            query=build_predict_prompt(description, top_candidates), context=""
+            query=description,
+            context="\n".join(
+                f"{c['hs_code']} - {c['path'][-330:]}" for c in candidates
+            ),
+            system=PREDICT_SYSTEM,
         )
 
-        selected_code = self.extract_code(explanation)
-
-        # Validate selection
-        valid_codes = [c["hs_code"] for c in top_candidates]
-
-        if selected_code not in valid_codes:
-            # deterministic fallback
-            selected_code = top_candidates[0]["hs_code"]
-
-        selected = next(c for c in top_candidates if c["hs_code"] == selected_code)
+        valid_codes = {c["hs_code"] for c in candidates}
+        chosen = next(
+            (code for code in extract_hs_codes(explanation) if code in valid_codes), None
+        )
+        if chosen:
+            candidates.sort(key=lambda c: c["hs_code"] != chosen)
+        else:
+            # The explanation is about a code we do not offer, so do not show it.
+            explanation = None
 
         return {
-            "predicted_hs_code": selected["hs_code"],
-            "description": selected["description"],
-            "chapter": selected["chapter"],
-            "confidence": round(selected["final_score"], 3),
-            "top_matches": top_candidates,
+            "predictions": [
+                {
+                    "hs_code": c["hs_code"],
+                    "description": c["description"],
+                    "path": c["path"],
+                    "chapter": c["chapter"],
+                    "policy": c["policy"],
+                    "policy_conditions": c["policy_conditions"],
+                    "score": round(c["vector_score"], 3),
+                }
+                for c in candidates[:5]
+            ],
             "explanation": explanation,
         }
-
-    def extract_code(self, text):
-        match = re.search(self.HS_CODE_REGEX, text)
-        return match.group() if match else None

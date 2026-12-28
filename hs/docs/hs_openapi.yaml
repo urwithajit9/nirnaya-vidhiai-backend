@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Nirnaya HS Intelligence API
+  title: Nirnayo HS Intelligence API
   version: 1.0.0
   description: >
     AI-powered HS Code classification, search, compliance analysis,

@@ -18,6 +18,8 @@ class HSAskView(APIView):
         question = serializer.validated_data["question"]
 
         service = HSAskService()
-        answer, sources = service.ask(question)
+        answer, sources = service.ask(
+            question, serializer.validated_data["schedule_type"]
+        )
 
         return Response({"answer": answer, "sources": sources})
