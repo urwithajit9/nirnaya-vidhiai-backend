@@ -193,14 +193,15 @@ Business logic lives in services.
 after 5 minutes without requests, so the first request after a quiet period is slow.
 
 1. Sign in with `modal token new --profile vidhiai --no-activate`, then run `export MODAL_PROFILE=vidhiai`.
-   Set a spending limit in the Modal dashboard.
+   Set a spending limit in the Modal dashboard. If Modal was installed with pipx, also run
+   `pipx inject modal python-dotenv`, which step 3 needs.
 2. Create `.env.production` (Git ignores it):
 
 ```
 SECRET_KEY=                 # python -c "import secrets; print(secrets.token_urlsafe(50))"
 DATABASE_URL=               # Supabase > Connect > Session pooler
 ALLOWED_HOSTS=vidhiai-in--nirnayo-api.modal.run
-CORS_ALLOWED_ORIGINS=https://nirnayo.in
+CORS_ALLOWED_ORIGINS=https://nirnayo.in   # separate several sites with commas, no slash at the end
 CLERK_ISSUER=               # production Clerk instance
 MODAL_LLM_URL=              # address of the AI service, ending in /v1/generate
 API_KEY=                    # same value as in the arthasetu-api secret
@@ -221,7 +222,15 @@ modal deploy modal_app.py
 curl https://vidhiai-in--nirnayo-api.modal.run/api/v1/system/health-check
 ```
 
-A 400 response means `ALLOWED_HOSTS` does not match the address. Changing the secret needs a new deploy.
+A 400 response means `ALLOWED_HOSTS` does not match the address. 
+After changing the secret, stop the running container, because it keeps the old settings and `modal deploy`
+skips a deploy when the code has not changed:
+
+```bash
+modal container list
+modal container stop CONTAINER_ID
+```
+
 Use the Session pooler address because the direct Supabase address is IPv6 only.
 Modal's free plan has no custom domains, so `api.nirnayo.in` needs a paid plan.
 
