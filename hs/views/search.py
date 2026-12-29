@@ -28,6 +28,7 @@ class HSSearchView(APIView):
                         "hs_code": r.hs_code,
                         "description": r.description,
                         "policy": r.policy,
+                        "policy_conditions": r.policy_conditions,
                     }
                     for r in results
                 ],
