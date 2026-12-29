@@ -1,10 +1,11 @@
 from unittest.mock import Mock, patch
 
 import requests
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
 from api.authentication import ClerkUser
+from api.services.prompt_service import system_prompt
 from api.services.vector_service import VectorService
 from api.services.llm_service import (
     MAX_CONTEXT_CHARS,
@@ -13,6 +14,7 @@ from api.services.llm_service import (
     LLMUnavailable,
     format_sources,
 )
+from hs.services.prompt_service import QA_SYSTEM
 
 SOURCE = {
     "id": "1",
@@ -39,6 +41,14 @@ class LLMServiceTests(SimpleTestCase):
         self.assertLessEqual(len(payload["prompt"]), MAX_PROMPT_CHARS)
         self.assertLessEqual(len(payload["context"]), MAX_CONTEXT_CHARS)
 
+    @patch("api.services.llm_service.requests.post")
+    def test_longest_question_is_not_cut(self, post):
+        post.return_value = Mock(json=lambda: {"answer": "ok"})
+        for system in (system_prompt, QA_SYSTEM):
+            LLMService().get_reasoning("q" * 999 + "?", "c", system)
+            prompt = post.call_args.kwargs["json"]["prompt"]
+            self.assertTrue(prompt.endswith("q?"))
+
     @patch("api.services.llm_service.requests.post", side_effect=requests.Timeout)
     def test_timeout_is_reported_as_unavailable(self, post):
         with self.assertRaises(LLMUnavailable):
@@ -61,7 +71,7 @@ class VectorServiceTests(SimpleTestCase):
         self.assertEqual(VectorService().find_context("q")[0]["metadata"], {"title": "Notice"})
 
 
-class AskViewTests(SimpleTestCase):
+class AskViewTests(TestCase):
 
     def test_sign_in_is_required(self):
         response = APIClient().post("/api/v1/ask", {"query": "hello"}, format="json")

@@ -12,7 +12,7 @@ info:
     All endpoints require Clerk JWT authentication.
 
 servers:
-  - url: https://api.nirnayo.in/api/v1/hs
+  - url: https://vidhiai-in--nirnayo-api.modal.run/api/v1/hs
     description: Production
   - url: http://localhost:8000/api/v1/hs
     description: Local Development
@@ -275,6 +275,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HSChapterResponse'
+
+  /compliance/:
+    post:
+      summary: Official policy report for a product
+      description: The status comes from the schedule. The AI only writes `summary`, which is null when it is unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description: {type: string, minLength: 3, maxLength: 1000}
+                hs_code: {type: string, description: Eight digits. Chosen from the description when empty.}
+                schedule_type: {type: string, enum: [import, export], default: import}
+      responses:
+        200:
+          description: The report
+        404:
+          description: No matching eight-digit code
 
   /analyze/:
     post:

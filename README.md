@@ -49,6 +49,8 @@ nirnaya-vidhiai-backend/
 │   │   └── system_views.py      # Health & status endpoints
 │   │
 │   ├── services/                # Business logic layer
+│   │   ├── document_service.py  # Private PDF upload
+│   │   ├── history_service.py   # Saved results
 │   │   ├── llm_service.py       # LLM interaction logic
 │   │   └── vector_service.py    # Vector search & embeddings logic
 │   │
@@ -111,16 +113,24 @@ pip install -r requirements.txt
 
 Copy `.env.example` to `.env` and fill in the values.
 
+Or download the shared one from the evnx vault. The vault name is in `.evnx.toml`:
+
+export EVNX_CONFIG_DIR=~/.config/evnx-nirnayo   # keeps this login apart from other evnx accounts
+evnx auth login --email YOUR-EVNX-EMAIL
+evnx cloud pull      # after changing .env, use: evnx cloud push
+
 The app needs PostgreSQL with pgvector; SQLite does not work. For a local database, follow
 "Local database" in the `vidhi-ai-nirnaya` README, then use:
 
 DATABASE_URL=postgresql://nirnaya:nirnaya@127.0.0.1:5433/nirnaya
 DATABASE_SSL_REQUIRE=False
 
-In production, leave DEBUG unset and set `ALLOWED_HOSTS=api.nirnayo.in` and
-`CORS_ALLOWED_ORIGINS=https://nirnayo.in`. Without them, only localhost is accepted.
+For production settings, see "Deploy to Modal" below.
 
-No migrations are needed: the API uses tables created by `vidhi-ai-nirnaya/database/schema.sql`.
+The trade data tables come from `vidhi-ai-nirnaya/database/schema.sql`. Create the tables for
+user history and private documents with:
+
+python manage.py migrate api
 
 ### 5. Run the Tests
 
@@ -156,7 +166,7 @@ curl http://127.0.0.1:8000/api/v1/ask \
   -H "Content-Type: application/json" \
   -d '{"query": "What is an Advance Authorisation?"}'
 
-Other endpoints: `/api/v1/hs/predict/`, `/hs/analyze/`, `/hs/ask/`, `/hs/search/` and `/hs/chapter/<n>/`.
+Other endpoints: `/api/v1/history`, `/documents`, `/hs/predict/`, `/hs/compliance/`, `/hs/analyze/`, `/hs/ask/`, `/hs/search/` and `/hs/chapter/<n>/`.
 
 ---
 
@@ -177,13 +187,43 @@ Business logic lives in services.
 
 ---
 
-## Recommended Production Stack
+## Deploy to Modal
 
-- Gunicorn, started with `--timeout 180` because the LLM can take over a minute to wake up
-- PostgreSQL
-- Redis (optional caching)
-- Nginx
-- Environment-based configuration
+`modal_app.py` runs the backend on Modal, in the same account as the AI service. It switches off
+after 5 minutes without requests, so the first request after a quiet period is slow.
+
+1. Sign in with `modal token new --profile vidhiai --no-activate`, then run `export MODAL_PROFILE=vidhiai`.
+   Set a spending limit in the Modal dashboard.
+2. Create `.env.production` (Git ignores it):
+
+```
+SECRET_KEY=                 # python -c "import secrets; print(secrets.token_urlsafe(50))"
+DATABASE_URL=               # Supabase > Connect > Session pooler
+ALLOWED_HOSTS=vidhiai-in--nirnayo-api.modal.run
+CORS_ALLOWED_ORIGINS=https://nirnayo.in
+CLERK_ISSUER=               # production Clerk instance
+MODAL_LLM_URL=              # address of the AI service, ending in /v1/generate
+API_KEY=                    # same value as in the arthasetu-api secret
+LLM_MAX_CONTEXT_CHARS=12000
+```
+
+3. Upload the settings and deploy:
+
+```bash
+modal secret create nirnayo-backend --from-dotenv .env.production   # add --force to replace it
+modal run modal_app.py::migrate      # creates or updates the user tables
+modal deploy modal_app.py
+```
+
+4. Check that the address it prints works:
+
+```bash
+curl https://vidhiai-in--nirnayo-api.modal.run/api/v1/system/health-check
+```
+
+A 400 response means `ALLOWED_HOSTS` does not match the address. Changing the secret needs a new deploy.
+Use the Session pooler address because the direct Supabase address is IPv6 only.
+Modal's free plan has no custom domains, so `api.nirnayo.in` needs a paid plan.
 
 ---
 

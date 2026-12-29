@@ -10,10 +10,10 @@ logger = logging.getLogger(__name__)
 
 # Must not exceed MAX_PROMPT_LENGTH / MAX_CONTEXT_LENGTH in the deployed LLM service.
 MAX_PROMPT_CHARS = int(os.getenv("LLM_MAX_PROMPT_CHARS", "2000"))
-MAX_CONTEXT_CHARS = int(os.getenv("LLM_MAX_CONTEXT_CHARS", "4000"))
+MAX_CONTEXT_CHARS = int(os.getenv("LLM_MAX_CONTEXT_CHARS", "12000"))
 
 CONNECT_TIMEOUT = 10
-READ_TIMEOUT = 150  # covers a GPU cold start
+READ_TIMEOUT = 120  # stay under the 150 seconds Modal allows a web request
 
 
 class LLMUnavailable(APIException):
@@ -29,7 +29,8 @@ def format_sources(sources, budget=MAX_CONTEXT_CHARS):
     share = budget // len(sources)
     blocks = []
     for number, source in enumerate(sources, 1):
-        title = (source.get("metadata") or {}).get("title")
+        meta = source.get("metadata") or {}
+        title = " | dated ".join(filter(None, [meta.get("title"), meta.get("date")]))
         label = f"[{number}] {title}\n" if title else f"[{number}] "
         blocks.append((label + source["content"])[: share - 2])
     return "\n\n".join(blocks)

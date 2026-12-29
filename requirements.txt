@@ -29,6 +29,7 @@ packaging==26.0
 pgvector==0.4.2
 psycopg2-binary==2.9.11
 PyJWT==2.11.0
+pypdf==7.4.2
 python-dotenv==1.2.1
 PyYAML==6.0.3
 regex==2026.1.15

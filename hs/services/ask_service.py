@@ -1,3 +1,5 @@
+from django.db.models import Q
+
 from hs.models import ItcHsMaster
 from api.services.vector_service import VectorService
 from api.services.llm_service import MAX_CONTEXT_CHARS, LLMService, format_sources
@@ -15,8 +17,13 @@ class HSAskService:
     def get_structured_context(self, codes, schedule_type):
         # Include the parent heading and subheading of each code.
         wanted = {code[:length] for code in codes for length in (4, 6, 8)}
+        matches = Q(hs_code__in=wanted)
+        for code in codes:
+            if len(code) < 8:
+                # The policy is stored on the eight-digit codes.
+                matches |= Q(hs_code__startswith=code, hs_level=8)
         records = ItcHsMaster.objects.filter(
-            hs_code__in=wanted, schedule_type=schedule_type
+            matches, schedule_type=schedule_type
         ).order_by("-hs_level", "hs_code")
 
         return "\n".join(format_record(r) for r in records)[: MAX_CONTEXT_CHARS // 2]
@@ -26,7 +33,7 @@ class HSAskService:
         structured_context = self.get_structured_context(
             extract_hs_codes(question), schedule_type
         )
-        vector_docs = self.vector.find_context(query=question, limit=5)
+        vector_docs = self.vector.find_context(query=question)
 
         if not structured_context and not vector_docs:
             return "No relevant information found in the knowledge base.", []

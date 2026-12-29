@@ -1,10 +1,12 @@
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 
 from api.tests import signed_in_client
 from hs.services.ask_service import HSAskService
 from hs.services.codes import extract_hs_codes
+from hs.services.rag_service import select_conditions
+from hs.services.compliance_service import assess, find_requirements
 
 CANDIDATES = [
     {"id": i, "hs_code": code, "description": "Item", "chapter": 85, "policy": "Free",
@@ -32,10 +34,65 @@ class AskGuardTests(SimpleTestCase):
         self.assertEqual(check("Use 99999999"), ["99999999"])
 
 
+class ComplianceTests(SimpleTestCase):
+
+    def test_status_comes_from_the_official_policy(self):
+        for policy, conditions, expected in (
+            ("Free", "", "free"),
+            ("Free", "Subject to BIS", "conditions"),
+            ("Restricted", "", "restricted"),
+            ("STE (State Trading Enterprise)", "", "restricted"),
+            ("Prohibited", "However, allowed for EOUs", "prohibited"),
+            ("", "", "unknown"),
+            (None, "", "unknown"),
+            ("Something new", "", "unknown"),
+        ):
+            self.assertEqual(assess(policy, conditions)[0], expected, policy)
+
+    def test_requirements_are_read_from_the_conditions(self):
+        self.assertEqual(
+            find_requirements("Free if CIF value is above Rs 100, subject to BIS standards"),
+            ["BIS certification", "Minimum price"],
+        )
+
+
+class ChapterConditionTests(SimpleTestCase):
+    CHAPTER = "1. Needs BIS\n2. Needs a permit\nfrom the port\n3. Needs a licence"
+
+    def test_only_the_named_conditions_are_used(self):
+        for reference, expected in (
+            ("Subject to Policy Condition 2 of the Chapter", "2. Needs a permit\nfrom the port"),
+            ("Subject to Policy Condition No.3 of Chapter-1", "3. Needs a licence"),
+            ("Policy Condition (1) and Policy Condition (3) of the Chapter", "1. Needs BIS\n3. Needs a licence"),
+            ("Subject to Policy Condition 1 &3of the Chapter", "1. Needs BIS\n3. Needs a licence"),
+        ):
+            self.assertEqual(select_conditions(reference, self.CHAPTER), expected, reference)
+
+    def test_unclear_references_are_not_guessed(self):
+        self.assertIsNone(select_conditions("See the chapter", self.CHAPTER))
+        self.assertIsNone(select_conditions("Policy Condition 9 of the Chapter", self.CHAPTER))
+        self.assertIsNone(select_conditions("Policy Condition 1 to 3 of the Chapter", self.CHAPTER))
+        self.assertIsNone(select_conditions("Policy Condition 2 of the Chapter", "1. a\n1. b\n2. c"))
+
+
+class AskContextTests(SimpleTestCase):
+
+    @patch("hs.services.ask_service.ItcHsMaster.objects")
+    def test_short_code_includes_its_eight_digit_codes(self, objects):
+        objects.filter.return_value.order_by.return_value = []
+        HSAskService().get_structured_context(["1101"], "export")
+        self.assertIn(("hs_code__startswith", "1101"), str_leaves(objects.filter.call_args.args[0]))
+
+
+def str_leaves(q):
+    return [leaf for child in q.children
+            for leaf in (str_leaves(child) if hasattr(child, "children") else [child])]
+
+
 @patch("hs.services.predict_service.VectorService.embed", return_value=[0.0])
 @patch("hs.services.predict_service.HSPredictRepository.hybrid_search")
 @patch("hs.services.predict_service.LLMService.get_reasoning")
-class PredictTests(SimpleTestCase):
+class PredictTests(TestCase):
 
     def predict(self):
         return signed_in_client().post(
