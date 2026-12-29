@@ -8,6 +8,10 @@ class HSPredictSerializer(serializers.Serializer):
     schedule_type = serializers.ChoiceField(choices=SCHEDULE_TYPES)
 
 
+class ComplianceSerializer(HSPredictSerializer):
+    hs_code = serializers.CharField(max_length=10, required=False, allow_blank=True)
+
+
 class HSAnalyzeSerializer(serializers.Serializer):
     hs_code = serializers.CharField(max_length=10)
     schedule_type = serializers.ChoiceField(choices=SCHEDULE_TYPES)

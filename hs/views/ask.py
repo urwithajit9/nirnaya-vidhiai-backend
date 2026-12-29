@@ -2,6 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
+from api.services.history_service import save_history
 from hs.serializers import HSAskSerializer
 from hs.services.ask_service import HSAskService
 
@@ -22,4 +23,6 @@ class HSAskView(APIView):
             question, serializer.validated_data["schedule_type"]
         )
 
-        return Response({"answer": answer, "sources": sources})
+        result = {"answer": answer, "sources": sources}
+        save_history(request, "hs_ask", question, result)
+        return Response(result)

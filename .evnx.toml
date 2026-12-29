@@ -1,0 +1,6 @@
+
+# Which evnx cloud vault this directory syncs with.
+# Safe to commit: a vault name is not a secret, and sharing it means
+# a teammate's `evnx cloud pull` lands in the same place.
+[cloud]
+vault = "nirnayo-backend/development"
