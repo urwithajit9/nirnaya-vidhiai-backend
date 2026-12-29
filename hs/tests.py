@@ -3,6 +3,7 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, TestCase
 
 from api.tests import signed_in_client
+from hs.models import ItcHsMaster
 from hs.services.ask_service import HSAskService
 from hs.services.codes import extract_hs_codes
 from hs.services.rag_service import select_conditions
@@ -82,6 +83,39 @@ class AskContextTests(SimpleTestCase):
         objects.filter.return_value.order_by.return_value = []
         HSAskService().get_structured_context(["1101"], "export")
         self.assertIn(("hs_code__startswith", "1101"), str_leaves(objects.filter.call_args.args[0]))
+
+
+@patch("hs.services.ask_service.VectorService.find_context", return_value=[])
+@patch("hs.services.ask_service.LLMService.get_reasoning", return_value="No authorisation is needed.")
+@patch("hs.services.ask_service.HSAskService.get_structured_context", return_value="HS DATA")
+class AskPolicyTests(TestCase):
+
+    def ask(self, question):
+        return signed_in_client().post(
+            "/api/v1/hs/ask/", {"question": question, "schedule_type": "import"}, format="json"
+        ).json()
+
+    @patch("hs.services.ask_service.ItcHsMaster.objects")
+    def test_official_policy_does_not_depend_on_the_ai(self, objects, *mocks):
+        objects.filter.return_value = [
+            ItcHsMaster(hs_code="71069221", schedule_type="import", policy="Restricted", metadata={"path": "Silver"})
+        ]
+        policy = self.ask("Is 7106.92.21 allowed?")["policies"][0]
+        self.assertEqual((policy["hs_code"], policy["status"]), ("71069221", "restricted"))
+        self.assertIn("DGFT authorisation", policy["message"])
+
+    def test_a_question_without_a_full_code_has_no_policy(self, *mocks):
+        self.assertEqual(self.ask("What is the policy for 7106 since 2024?")["policies"], [])
+
+
+class SearchTests(TestCase):
+
+    @patch("hs.views.search.HSSearchService.search")
+    def test_results_include_the_conditions(self, search):
+        # Without them, the page would show a code with conditions as plain "Free".
+        search.return_value = [ItcHsMaster(hs_code="85076000", policy="Free", policy_conditions="BIS")], None
+        body = signed_in_client().post("/api/v1/hs/search/", {"query": "battery", "schedule_type": "import"}, format="json").json()
+        self.assertEqual(body["results"][0]["policy_conditions"], "BIS")
 
 
 def str_leaves(q):

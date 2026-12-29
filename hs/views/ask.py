@@ -19,10 +19,13 @@ class HSAskView(APIView):
         question = serializer.validated_data["question"]
 
         service = HSAskService()
-        answer, sources = service.ask(
-            question, serializer.validated_data["schedule_type"]
-        )
+        schedule_type = serializer.validated_data["schedule_type"]
+        answer, sources = service.ask(question, schedule_type)
 
-        result = {"answer": answer, "sources": sources}
+        result = {
+            "answer": answer,
+            "sources": sources,
+            "policies": service.get_policies(question, schedule_type),
+        }
         save_history(request, "hs_ask", question, result)
         return Response(result)

@@ -4,8 +4,11 @@ from hs.models import ItcHsMaster
 from api.services.vector_service import VectorService
 from api.services.llm_service import MAX_CONTEXT_CHARS, LLMService, format_sources
 from hs.services.codes import extract_hs_codes
+from hs.services.compliance_service import official_policy
 from hs.services.prompt_service import QA_SYSTEM
-from hs.services.rag_service import format_record
+from hs.services.rag_service import HSRAGService, format_record
+
+MAX_POLICIES = 5
 
 
 class HSAskService:
@@ -27,6 +30,18 @@ class HSAskService:
         ).order_by("-hs_level", "hs_code")
 
         return "\n".join(format_record(r) for r in records)[: MAX_CONTEXT_CHARS // 2]
+
+    def get_policies(self, question, schedule_type):
+        """The official policy of each eight-digit code in the question. The AI has no say in it."""
+        codes = [c for c in extract_hs_codes(question) if len(c) == 8][:MAX_POLICIES]
+        if not codes:
+            return []
+        rag = HSRAGService()
+        records = ItcHsMaster.objects.filter(hs_code__in=codes, schedule_type=schedule_type)
+        return [
+            official_policy(r, rag.chapter_conditions(r))
+            for r in sorted(records, key=lambda r: codes.index(r.hs_code))
+        ]
 
     def ask(self, question, schedule_type="import"):
 

@@ -50,6 +50,27 @@ def find_requirements(conditions):
     return [name for name, pattern in REQUIREMENTS if re.search(pattern, conditions, re.IGNORECASE)]
 
 
+def official_policy(record, chapter):
+    """Describe one code from the schedule alone. `chapter` holds the chapter conditions it refers to, or None."""
+    conditions = "\n\n".join(filter(None, [record.policy_conditions, chapter]))
+    # Conditions of the chapter that belong to other codes must not become requirements.
+    own = record.policy_conditions if chapter and chapter.startswith(WHOLE_CHAPTER) else conditions
+    status, message = assess(record.policy, conditions)
+    metadata = record.metadata or {}
+    return {
+        "hs_code": record.hs_code,
+        "path": metadata.get("path") or record.description,
+        "schedule_type": record.schedule_type,
+        "policy": record.policy,
+        "policy_conditions": conditions or None,
+        "notification": metadata.get("notification"),
+        "notification_date": metadata.get("notification_date"),
+        "status": status,
+        "message": message,
+        "requirements": find_requirements(own or ""),
+    }
+
+
 class ComplianceService:
 
     def report(self, description, schedule_type, hs_code=""):
@@ -67,11 +88,7 @@ class ComplianceService:
             return None
 
         rag = HSRAGService()
-        chapter = rag.chapter_conditions(record)
-        conditions = "\n\n".join(filter(None, [record.policy_conditions, chapter]))
-        # Conditions of the chapter that belong to other codes must not become requirements.
-        own = record.policy_conditions if chapter and chapter.startswith(WHOLE_CHAPTER) else conditions
-        status, message = assess(record.policy, conditions)
+        policy = official_policy(record, rag.chapter_conditions(record))
         context, sources = rag.build_context_for_hs(record)
         try:
             summary = LLMService().get_reasoning(
@@ -82,18 +99,9 @@ class ComplianceService:
             summary = None
 
         return {
-            "hs_code": record.hs_code,
-            "path": (record.metadata or {}).get("path") or record.description,
-            "schedule_type": schedule_type,
+            **policy,
             "code_reason": reason,
             "alternatives": alternatives,
-            "policy": record.policy,
-            "policy_conditions": conditions or None,
-            "notification": (record.metadata or {}).get("notification"),
-            "notification_date": (record.metadata or {}).get("notification_date"),
-            "status": status,
-            "message": message,
-            "requirements": find_requirements(own or ""),
             "not_checked": NOT_CHECKED,
             "summary": summary,
             "sources": sources,
