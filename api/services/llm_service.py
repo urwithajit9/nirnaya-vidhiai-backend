@@ -56,7 +56,8 @@ def split_next_questions(text):
 
 def name_hs_code(question, hs_code):
     """Name the code in a question that relies on the answer before it, because each question is answered on its own."""
-    if hs_code in extract_hs_codes(question):
+    # It may ask about a related code, so never add a second one. Four digits can be a year.
+    if any(len(code) >= 6 for code in extract_hs_codes(question)):
         return question
     named, count = re.subn(r"\bthis (?:HS )?code\b", f"HS code {hs_code}", question, flags=re.IGNORECASE)
     return named if count else f"{question[:-1]} for HS code {hs_code}?"

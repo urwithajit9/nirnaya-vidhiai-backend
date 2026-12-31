@@ -90,7 +90,10 @@ class NextQuestionsTests(SimpleTestCase):
     def test_each_question_names_the_code(self):
         for question, expected in (
             ("Is 7106.92.21 free?", "Is 7106.92.21 free?"),
+            ("Is HS Code 71069229 restricted?", "Is HS Code 71069229 restricted?"),
+            ("What is the policy under HS Code 710692?", "What is the policy under HS Code 710692?"),
             ("Who may import this HS code?", "Who may import HS code 71069221?"),
+            ("What does FTP 2023 allow?", "What does FTP 2023 allow for HS code 71069221?"),
             ("What does Policy Condition 7 allow?", "What does Policy Condition 7 allow for HS code 71069221?"),
         ):
             self.assertEqual(name_hs_code(question, "71069221"), expected)
