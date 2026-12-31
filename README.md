@@ -40,21 +40,29 @@ nirnaya-vidhiai-backend/
 │   ├── authentication.py        # Clerk JWT authentication class
 │   ├── models.py                # Database models
 │   ├── serializers.py           # DRF serializers
-│   ├── tests.py
+│   ├── tests.py, test_user_data.py
 │   ├── urls.py                  # App-level URL routing
 │   │
 │   ├── views/                   # API view layer (thin controllers)
-│   │   ├── rag_views.py         # RAG endpoints
+│   │   ├── rag_views.py         # Policy chat
+│   │   ├── history_views.py     # Saved results
+│   │   ├── document_views.py    # Private PDFs
+│   │   ├── clerk_webhook.py     # Deletes the data of deleted accounts
 │   │   └── system_views.py      # Health & status endpoints
 │   │
 │   ├── services/                # Business logic layer
 │   │   ├── document_service.py  # Private PDF upload
 │   │   ├── history_service.py   # Saved results
-│   │   ├── llm_service.py       # LLM interaction logic
+│   │   ├── llm_service.py       # Calls the AI, and splits off the next questions
+│   │   ├── prompt_service.py    # Rules that the AI must follow
+│   │   ├── usage_service.py     # Daily limit of AI requests
 │   │   └── vector_service.py    # Vector search & embeddings logic
 │   │
-│   └── migrations/              # Django migrations
-│       └── __init__.py
+│   └── migrations/              # Tables for user data
+│
+├── hs/                          # HS codes: search, prediction, questions and reports
+│   ├── views/
+│   └── services/
 │
 ├── core/                        # Django project configuration
 │   ├── __init__.py
@@ -64,6 +72,7 @@ nirnaya-vidhiai-backend/
 │   └── wsgi.py                  # WSGI entrypoint
 │
 ├── manage.py                    # Django CLI entrypoint
+├── modal_app.py                 # Runs the backend on Modal
 ├── requirements.txt             # Python dependencies
 ├── test_db.py                   # Manual DB test script
 ├── test_llm.py                  # Manual LLM test script
@@ -107,6 +116,8 @@ source venv/bin/activate
 ### 3. Install Dependencies
 
 pip install -r requirements.txt
+
+With `uv`, add `--index-strategy unsafe-best-match`, because the packages come from two places.
 
 ### 4. Create .env File
 
@@ -246,7 +257,6 @@ Modal's free plan has no custom domains, so `api.nirnayo.in` needs a paid plan.
 
 - Role-based permissions
 - Multi-tenant org support (Clerk Organizations)
-- Redis caching
-- Background jobs (Celery/RQ)
-- Rate limiting
+- Shared cache for the limit per minute, needed for more than one container
+- Background jobs for large PDFs
 - Structured logging
