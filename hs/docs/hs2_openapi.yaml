@@ -115,6 +115,11 @@ components:
                 type: string
               policy:
                 type: string
+        next_questions:
+          type: array
+          description: Up to 3 questions the user could ask next, written by the AI
+          items:
+            type: string
 
     HSSearchResponse:
       type: object

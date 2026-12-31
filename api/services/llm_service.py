@@ -1,10 +1,12 @@
 import logging
 import os
+import re
 
 import requests
 from rest_framework.exceptions import APIException
 
-from .prompt_service import system_prompt
+from hs.services.codes import extract_hs_codes
+from .prompt_service import NEXT_QUESTIONS_RULES, system_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,30 @@ def format_sources(sources, budget=MAX_CONTEXT_CHARS):
         label = f"[{number}] {title}\n" if title else f"[{number}] "
         blocks.append((label + source["content"])[: share - 2])
     return "\n\n".join(blocks)
+
+
+MAX_NEXT_QUESTIONS = 3
+NEXT_QUESTIONS_RE = re.compile(r"^\W*next questions\b\W*", re.IGNORECASE | re.MULTILINE)
+
+
+def split_next_questions(text):
+    """Split the AI's text into the answer and the questions it suggests."""
+    answer, *rest = NEXT_QUESTIONS_RE.split(text, maxsplit=1)
+    questions = []
+    for line in "".join(rest).splitlines():
+        # Drop list marks, bold marks and source numbers. A line cut off by the length limit has no "?".
+        line = re.sub(r"^\W*(?:\d[.)]\s+\W*)?|\s*\[[\d, ]+\]|[\s*_\"]+$", "", line)
+        if line.endswith("?") and len(line) <= 200 and line not in questions:
+            questions.append(line)
+    return answer.strip(), questions
+
+
+def name_hs_code(question, hs_code):
+    """Name the code in a question that relies on the answer before it, because each question is answered on its own."""
+    if hs_code in extract_hs_codes(question):
+        return question
+    named, count = re.subn(r"\bthis (?:HS )?code\b", f"HS code {hs_code}", question, flags=re.IGNORECASE)
+    return named if count else f"{question[:-1]} for HS code {hs_code}?"
 
 
 class LLMService:
@@ -67,3 +93,22 @@ class LLMService:
             logger.error("LLM returned an empty answer")
             raise LLMUnavailable()
         return answer
+
+    def answer_with_next_questions(self, query, context, system=system_prompt, hs_code=None):
+        """Return (answer, questions the user could ask next). Both come from one call to the AI.
+
+        `hs_code` is the code that the whole answer is about, if there is one.
+        """
+        text = self.get_reasoning(query, context, system + NEXT_QUESTIONS_RULES)
+        answer, questions = split_next_questions(text)
+        if not answer:
+            return text, []
+        # Never suggest an HS code that the AI made up.
+        known = set(extract_hs_codes(f"{query}\n{context}"))
+        questions = [
+            q for q in questions
+            if q.lower() != query.strip().lower() and known.issuperset(c for c in extract_hs_codes(q) if len(c) == 8)
+        ]
+        if hs_code:
+            questions = [name_hs_code(q, hs_code) for q in questions]
+        return answer, questions[:MAX_NEXT_QUESTIONS]

@@ -2,6 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
+from api.services.usage_service import DailyLimitMixin
 from hs.serializers import HSAnalyzeSerializer
 from hs.services.hs_service import HSService
 from hs.services.rag_service import HSRAGService
@@ -9,7 +10,7 @@ from hs.services.prompt_service import ANALYSIS_QUERY, ANALYSIS_SYSTEM
 from api.services.llm_service import LLMService
 
 
-class HSAnalyzeView(APIView):
+class HSAnalyzeView(DailyLimitMixin, APIView):
 
     permission_classes = [IsAuthenticated]
 
@@ -30,8 +31,8 @@ class HSAnalyzeView(APIView):
         context, sources = rag_service.build_context_for_hs(hs_record)
 
         llm = LLMService()
-        explanation = llm.get_reasoning(
-            ANALYSIS_QUERY, context, system=ANALYSIS_SYSTEM
+        explanation, next_questions = llm.answer_with_next_questions(
+            ANALYSIS_QUERY, context, system=ANALYSIS_SYSTEM, hs_code=hs_record.hs_code
         )
 
         return Response(
@@ -42,5 +43,6 @@ class HSAnalyzeView(APIView):
                 "policy_conditions": hs_record.policy_conditions,
                 "ai_explanation": explanation,
                 "sources": sources,
+                "next_questions": next_questions,
             }
         )

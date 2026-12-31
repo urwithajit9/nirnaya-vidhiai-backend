@@ -2,11 +2,12 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
+from api.services.usage_service import DailyLimitMixin
 from hs.serializers import HSChapterSerializer
 from hs.services.chapter_service import HSChapterService
 
 
-class HSChapterView(APIView):
+class HSChapterView(DailyLimitMixin, APIView):
 
     permission_classes = [IsAuthenticated]
 

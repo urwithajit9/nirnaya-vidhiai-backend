@@ -51,12 +51,15 @@ class HSAskService:
         vector_docs = self.vector.find_context(query=question)
 
         if not structured_context and not vector_docs:
-            return "No relevant information found in the knowledge base.", []
+            return "No relevant information found in the knowledge base.", [], []
 
         header = f"HS DATA ({schedule_type}):\n{structured_context}\n\nDOCUMENTS:\n"
         context = header + format_sources(vector_docs, MAX_CONTEXT_CHARS - len(header))
 
-        answer = self.llm.get_reasoning(question, context, system=QA_SYSTEM)
+        codes = [c for c in extract_hs_codes(question) if len(c) == 8]
+        answer, next_questions = self.llm.answer_with_next_questions(
+            question, context, system=QA_SYSTEM, hs_code=codes[0] if len(codes) == 1 else None
+        )
 
         unknown = self.find_unknown_codes(answer)
         if unknown:
@@ -64,8 +67,9 @@ class HSAskService:
                 "The answer was withheld because it mentioned HS codes that are not "
                 f"in the official schedule: {', '.join(unknown)}."
             )
+            next_questions = []
 
-        return answer, vector_docs
+        return answer, vector_docs, next_questions
 
     def find_unknown_codes(self, answer):
         # Only 8-digit codes: shorter numbers are often years or amounts.

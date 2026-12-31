@@ -3,11 +3,12 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
 from api.services.history_service import save_history
+from api.services.usage_service import DailyLimitMixin
 from hs.serializers import HSPredictSerializer
 from hs.services.predict_service import HSPredictService
 
 
-class HSPredictView(APIView):
+class HSPredictView(DailyLimitMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

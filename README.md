@@ -36,7 +36,6 @@ nirnaya-vidhiai-backend/
 ├── api/                         # Main Django app (business logic layer)
 │   │
 │   ├── __init__.py
-│   ├── admin.py
 │   ├── apps.py
 │   ├── authentication.py        # Clerk JWT authentication class
 │   ├── models.py                # Database models
@@ -206,6 +205,8 @@ CLERK_ISSUER=               # production Clerk instance
 MODAL_LLM_URL=              # address of the AI service, ending in /v1/generate
 API_KEY=                    # same value as in the arthasetu-api secret
 LLM_MAX_CONTEXT_CHARS=12000
+CLERK_WEBHOOK_SECRET=       # see "Deleted accounts" below
+DAILY_AI_LIMIT=50           # AI requests for each user in a day, reset at midnight Indian time
 ```
 
 3. Upload the settings and deploy:
@@ -230,6 +231,11 @@ skips a deploy when the code has not changed:
 modal container list
 modal container stop CONTAINER_ID
 ```
+
+**Deleted accounts.** When an account is deleted, Clerk tells the backend, which then deletes that user's history and
+documents. Set it up once in the Clerk dashboard (Production): **Webhooks** > **Add Endpoint**, with the address
+`https://vidhiai-in--nirnayo-api.modal.run/api/v1/webhooks/clerk` and the event `user.deleted`. Copy its signing secret
+to `CLERK_WEBHOOK_SECRET`. Failed messages are listed there, and can be sent again.
 
 Use the Session pooler address because the direct Supabase address is IPv6 only.
 Modal's free plan has no custom domains, so `api.nirnayo.in` needs a paid plan.

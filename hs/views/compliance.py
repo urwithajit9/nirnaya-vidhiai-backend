@@ -2,11 +2,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.services.history_service import save_history
+from api.services.usage_service import DailyLimitMixin
 from hs.serializers import ComplianceSerializer
 from hs.services.compliance_service import ComplianceService
 
 
-class ComplianceView(APIView):
+class ComplianceView(DailyLimitMixin, APIView):
 
     def post(self, request):
         serializer = ComplianceSerializer(data=request.data)
