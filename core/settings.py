@@ -79,6 +79,8 @@ DATABASES = {
     "default": dj_database_url.config(
         default=os.getenv("DATABASE_URL"),
         conn_max_age=600,
+        # Replaces a connection that the server closed while it was kept open.
+        conn_health_checks=True,
         # Set to False only for a local database without TLS.
         ssl_require=os.getenv("DATABASE_SSL_REQUIRE", "True") == "True",
     )

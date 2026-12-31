@@ -74,10 +74,12 @@ def official_policy(record, chapter):
 class ComplianceService:
 
     def report(self, description, schedule_type, hs_code=""):
-        alternatives, reason = [], None
+        alternatives, reason, ai_failed = [], None, False
         hs_code = re.sub(r"[ .]", "", hs_code)
         if not hs_code:
-            found = HSPredictService().predict(description, schedule_type)
+            service = HSPredictService()
+            found = service.predict(description, schedule_type)
+            ai_failed = service.ai_failed
             if not found["predictions"]:
                 return None
             alternatives, reason = found["predictions"][1:], found["explanation"]
@@ -91,7 +93,8 @@ class ComplianceService:
         policy = official_policy(record, rag.chapter_conditions(record))
         context, sources = rag.build_context_for_hs(record)
         try:
-            summary = LLMService().get_reasoning(
+            # A second call could make the user wait for another two minutes.
+            summary = None if ai_failed else LLMService().get_reasoning(
                 f"Product: {description}\n{COMPLIANCE_QUERY}", context, system=QA_SYSTEM
             )
         except LLMUnavailable:

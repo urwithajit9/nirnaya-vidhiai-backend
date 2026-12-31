@@ -1,5 +1,5 @@
 from api.services.vector_service import VectorService
-from api.services.llm_service import LLMService
+from api.services.llm_service import LLMService, LLMUnavailable
 from hs.services.codes import extract_hs_codes
 from hs.services.predict_repository import HSPredictRepository
 from hs.services.prompt_service import PREDICT_SYSTEM
@@ -14,6 +14,7 @@ class HSPredictService:
         self.vector = VectorService()
         self.repo = HSPredictRepository()
         self.llm = LLMService()
+        self.ai_failed = False
 
     def predict(self, description: str, schedule_type: str):
 
@@ -31,13 +32,17 @@ class HSPredictService:
         if not candidates:
             return {"predictions": [], "explanation": None}
 
-        explanation = self.llm.get_reasoning(
-            query=description,
-            context="\n".join(
-                f"{c['hs_code']} - {c['path'][-330:]}" for c in candidates
-            ),
-            system=PREDICT_SYSTEM,
-        )
+        try:
+            explanation = self.llm.get_reasoning(
+                query=description,
+                context="\n".join(
+                    f"{c['hs_code']} - {c['path'][-330:]}" for c in candidates
+                ),
+                system=PREDICT_SYSTEM,
+            )
+        except LLMUnavailable:
+            # The matching codes are still worth showing.
+            self.ai_failed, explanation = True, ""
 
         valid_codes = {c["hs_code"] for c in candidates}
         chosen = next(
@@ -46,7 +51,7 @@ class HSPredictService:
         if chosen:
             candidates.sort(key=lambda c: c["hs_code"] != chosen)
         else:
-            # The explanation is about a code we do not offer, so do not show it.
+            # There is no explanation, or it is about a code we do not offer.
             explanation = None
 
         return {

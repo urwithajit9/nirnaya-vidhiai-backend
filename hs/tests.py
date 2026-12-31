@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
 
+from api.services.llm_service import LLMUnavailable
 from api.tests import signed_in_client
 from hs.models import ItcHsMaster
 from hs.services.ask_service import HSAskService
@@ -148,6 +149,28 @@ class PredictTests(TestCase):
         body = self.predict()
         self.assertEqual(body["predictions"][0]["hs_code"], "85044030")
         self.assertIsNone(body["explanation"])
+
+    def test_codes_are_shown_when_the_ai_is_down(self, llm, search, embed):
+        search.return_value = [dict(c) for c in CANDIDATES]
+        llm.side_effect = LLMUnavailable()
+        body = self.predict()
+        self.assertEqual([p["hs_code"] for p in body["predictions"]], ["85044030", "85044090"])
+        self.assertIsNone(body["explanation"])
+
+    @patch("hs.services.compliance_service.HSRAGService")
+    @patch("hs.services.compliance_service.HSService.get_by_code")
+    def test_report_without_a_code_works_when_the_ai_is_down(self, get_by_code, rag, llm, search, embed):
+        search.return_value = [dict(c) for c in CANDIDATES]
+        llm.side_effect = LLMUnavailable()
+        get_by_code.return_value = ItcHsMaster(hs_code="85044030", schedule_type="import", policy="Free", hs_level=8)
+        rag.return_value.chapter_conditions.return_value = None
+        rag.return_value.build_context_for_hs.return_value = ("", [])
+        response = signed_in_client().post(
+            "/api/v1/hs/compliance/", {"description": "phone charger", "schedule_type": "import"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((response.json()["hs_code"], response.json()["summary"]), ("85044030", None))
+        llm.assert_called_once()  # the user must not wait for a second timeout
 
     def test_unrelated_input_returns_nothing(self, llm, search, embed):
         search.return_value = [{**CANDIDATES[0], "vector_score": 0.1}]
