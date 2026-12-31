@@ -21,7 +21,6 @@ ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -140,3 +139,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Clerk settings
 CLERK_ISSUER = os.environ.get("CLERK_ISSUER", "").rstrip("/")
 CLERK_AUDIENCE = os.environ.get("CLERK_AUDIENCE")
+CLERK_WEBHOOK_SECRET = os.environ.get("CLERK_WEBHOOK_SECRET", "")
+
+# AI requests for each user in a day, on top of the limit for each minute above
+DAILY_AI_LIMIT = int(os.getenv("DAILY_AI_LIMIT", "50"))

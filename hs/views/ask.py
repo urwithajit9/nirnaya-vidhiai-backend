@@ -3,11 +3,12 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
 from api.services.history_service import save_history
+from api.services.usage_service import DailyLimitMixin
 from hs.serializers import HSAskSerializer
 from hs.services.ask_service import HSAskService
 
 
-class HSAskView(APIView):
+class HSAskView(DailyLimitMixin, APIView):
 
     permission_classes = [IsAuthenticated]
 
@@ -20,12 +21,13 @@ class HSAskView(APIView):
 
         service = HSAskService()
         schedule_type = serializer.validated_data["schedule_type"]
-        answer, sources = service.ask(question, schedule_type)
+        answer, sources, next_questions = service.ask(question, schedule_type)
 
         result = {
             "answer": answer,
             "sources": sources,
             "policies": service.get_policies(question, schedule_type),
+            "next_questions": next_questions,
         }
         save_history(request, "hs_ask", question, result)
         return Response(result)

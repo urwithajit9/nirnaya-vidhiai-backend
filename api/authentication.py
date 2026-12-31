@@ -70,4 +70,9 @@ class ClerkJWTAuthentication(BaseAuthentication):
             logger.info("Rejected Clerk token: %s", exc)
             raise AuthenticationFailed("Your sign-in is invalid or has expired.") from exc
 
+        # `azp` is the site the token was made for. Refuse tokens that another site got hold of.
+        if payload.get("azp") and payload["azp"] not in settings.CORS_ALLOWED_ORIGINS:
+            logger.warning("Rejected a Clerk token made for another site")
+            raise AuthenticationFailed("Your sign-in is not valid for this site.")
+
         return (ClerkUser(payload), token)

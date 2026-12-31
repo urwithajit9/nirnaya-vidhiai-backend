@@ -43,3 +43,14 @@ class UserPassage(models.Model):
 
     class Meta:
         db_table = "user_passage"
+
+
+class DailyUsage(models.Model):
+    """How many AI requests a user made on the last day they used the AI. One row for each user."""
+
+    user_id = models.CharField(max_length=64, primary_key=True)
+    day = models.DateField()
+    requests = models.IntegerField()
+
+    class Meta:
+        db_table = "user_daily_usage"
